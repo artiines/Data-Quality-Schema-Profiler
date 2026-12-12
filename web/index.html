@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Data Quality &amp; Schema Profiler</title>
+  <style>
+    :root {
+      --bg: #0b0f16;
+      --surface: #121822;
+      --surface-2: #182130;
+      --border: #283449;
+      --text: #eef2f8;
+      --muted: #9aa9bf;
+      --accent: #38bdf8;
+      --accent-text: #061320;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --good: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+    }
+    html[data-theme="light"] {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-2: #eef2f7;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #0284c7;
+      --accent-text: #ffffff;
+      --accent-soft: rgba(2, 132, 199, 0.10);
+      --good: #15803d;
+      --warn: #b45309;
+      --bad: #b91c1c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      font-variant-numeric: tabular-nums;
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      border: 0;
+    }
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      margin-bottom: 24px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 {
+      margin: 0 0 4px;
+      font-size: 1.65rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+    .header-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .dropzone {
+      border: 1.5px dashed var(--border);
+      border-radius: 8px;
+      padding: 24px 20px;
+      text-align: center;
+      cursor: pointer;
+      background: var(--bg);
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+      align-items: center;
+    }
+    .spacer { flex: 1; }
+    button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 14px;
+      min-height: 44px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    button:hover:not(:disabled) { border-color: var(--accent); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.primary {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    button.active-filter {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    button:focus-visible,
+    textarea:focus-visible,
+    input:focus-visible,
+    .dropzone:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 96px;
+      margin-top: 12px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      resize: vertical;
+    }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 780px) {
+      .summary-grid { grid-template-columns: 1fr; }
+    }
+    .score-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .score-ring {
+      position: relative;
+      width: 74px;
+      height: 74px;
+      flex-shrink: 0;
+    }
+    .score-ring svg { transform: rotate(-90deg); width: 74px; height: 74px; }
+    .score-ring-text {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .kpi-label {
+      font-size: 0.75rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .kpi-val { font-size: 1.4rem; font-weight: 700; margin-top: 6px; }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 860px) {
+      .two-col { grid-template-columns: 1fr; }
+    }
+    .warnings { display: flex; flex-direction: column; gap: 8px; }
+    .warning-item {
+      padding: 9px 12px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      border-left: 3px solid var(--warn);
+      background: var(--surface-2);
+    }
+    .warning-item.high { border-left-color: var(--bad); }
+    .warning-item.low { border-left-color: var(--accent); }
+    .rec-item {
+      padding: 9px 12px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      border-left: 3px solid var(--good);
+      background: var(--surface-2);
+    }
+    .table-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .filter-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input[type="search"] {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      min-height: 44px;
+      font-size: 0.85rem;
+      min-width: 210px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .type-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 0.75rem;
+      font-family: ui-monospace, monospace;
+      color: var(--accent);
+    }
+    .hint-pill {
+      display: inline-block;
+      margin-left: 4px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: var(--surface-2);
+      border: 1px solid var(--good);
+      font-size: 0.72rem;
+      color: var(--good);
+      font-weight: 600;
+    }
+    .bar-track {
+      width: 100%;
+      max-width: 120px;
+      height: 6px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; }
+    .top-val-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--muted);
+      gap: 8px;
+    }
+    .top-val-name {
+      max-width: 130px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--text);
+    }
+    .muted { color: var(--muted); font-size: 0.82rem; }
+    .hidden { display: none; }
+    .status-banner {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 12px 14px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      font-size: 0.88rem;
+    }
+    .error-box {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid var(--bad);
+      color: var(--text);
+      padding: 12px 14px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+    }
+    .empty-prompt {
+      text-align: center;
+      padding: 28px 16px;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Data Quality &amp; Schema Profiler</h1>
+        <p class="subtitle">Infer column types, detect missing values, spot outliers, and export cleaning actions.</p>
+      </div>
+      <div class="header-meta">
+        <span id="fileMeta" class="hidden"></span>
+        <span>Engine: Rust (Axum)</span>
+        <button id="themeToggle" type="button" aria-label="Switch color theme">Light mode</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="panel" aria-label="Dataset input">
+        <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="Upload CSV or JSON file">
+          <strong>Drop a <code>.csv</code> or <code>.json</code> file here, or press Enter to browse</strong>
+          <div class="muted" style="margin-top:4px;">Processed in-memory (up to 25 MB)</div>
+          <input id="fileInput" type="file" accept=".csv,.json,.txt" class="hidden" />
+        </div>
+
+        <label for="rawInput" class="sr-only">Paste raw CSV or JSON array</label>
+        <textarea id="rawInput" placeholder="Paste raw CSV or a JSON array of objects..."></textarea>
+
+        <div class="actions">
+          <button class="primary" id="analyzeTextBtn" type="button">Profile Pasted Data</button>
+          <button id="sampleCsvBtn" type="button">Load Sample SaaS CSV</button>
+          <button id="sampleJsonBtn" type="button">Load Sample JSON Events</button>
+          <div class="spacer"></div>
+          <button id="exportJsonBtn" type="button" class="hidden">Export JSON</button>
+          <button id="exportMdBtn" type="button" class="hidden">Copy Markdown</button>
+        </div>
+      </section>
+
+      <div id="loadingBox" class="status-banner hidden" role="status" aria-live="polite">
+        Profiling dataset rows and inferring column schemas...
+      </div>
+      <div id="errorBox" class="error-box hidden" role="alert"></div>
+
+      <div id="emptyState" class="empty-prompt">
+        No dataset profiled yet. Upload a file above or load one of the sample datasets to inspect its schema.
+      </div>
+
+      <div id="results" class="hidden">
+        <div class="summary-grid">
+          <div class="score-card">
+            <div class="score-ring" aria-hidden="true">
+              <svg viewBox="0 0 80 80">
+                <circle cx="40" cy="40" r="34" fill="none" stroke="var(--surface-2)" stroke-width="7"></circle>
+                <circle id="scoreArc" cx="40" cy="40" r="34" fill="none" stroke="var(--good)" stroke-width="7"
+                  stroke-linecap="round" stroke-dasharray="213.6" stroke-dashoffset="213.6"></circle>
+              </svg>
+              <div id="kpiScore" class="score-ring-text">-</div>
+            </div>
+            <div>
+              <div class="kpi-label">Quality Score</div>
+              <div id="scoreStatus" style="font-weight:600;margin-top:2px;">-</div>
+              <div class="muted">Out of 100</div>
+            </div>
+          </div>
+
+          <div class="kpis">
+            <div class="kpi"><div class="kpi-label">Rows x Columns</div><div id="kpiShape" class="kpi-val">-</div></div>
+            <div class="kpi"><div class="kpi-label">Completeness</div><div id="kpiComplete" class="kpi-val">-</div></div>
+            <div class="kpi"><div class="kpi-label">Duplicate Rows</div><div id="kpiDups" class="kpi-val">-</div></div>
+            <div class="kpi"><div class="kpi-label">Scan Time</div><div id="kpiTime" class="kpi-val">-</div></div>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <section class="panel" style="margin-bottom:0;" aria-label="Detected issues">
+            <h2 style="margin:0 0 12px;font-size:1rem;">Detected Issues</h2>
+            <div id="warningsList" class="warnings"></div>
+          </section>
+          <section class="panel" style="margin-bottom:0;" aria-label="Recommended cleaning actions">
+            <h2 style="margin:0 0 12px;font-size:1rem;">Recommended Cleaning Actions</h2>
+            <div id="recsList" class="warnings"></div>
+          </section>
+        </div>
+
+        <section class="panel" style="margin-top:20px;overflow-x:auto;" aria-label="Column schema">
+          <div class="table-toolbar">
+            <h2 style="margin:0;font-size:1rem;">Column Schema &amp; Health</h2>
+            <div class="filter-group">
+              <button type="button" class="active-filter" data-filter="all">All</button>
+              <button type="button" data-filter="issues">Has Issues</button>
+              <button type="button" data-filter="numeric">Numeric</button>
+              <label for="colSearch" class="sr-only">Search columns</label>
+              <input id="colSearch" type="search" placeholder="Filter by column name..." />
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Column</th>
+                <th>Type &amp; Hint</th>
+                <th>Completeness</th>
+                <th>Unique</th>
+                <th>Distribution (Min / Med / Mean / Max)</th>
+                <th>Top Values &amp; Flags</th>
+              </tr>
+            </thead>
+            <tbody id="columnsBody"></tbody>
+          </table>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const rawInput = document.getElementById('rawInput');
+    const loadingBox = document.getElementById('loadingBox');
+    const errorBox = document.getElementById('errorBox');
+    const emptyState = document.getElementById('emptyState');
+    const results = document.getElementById('results');
+    const exportJsonBtn = document.getElementById('exportJsonBtn');
+    const exportMdBtn = document.getElementById('exportMdBtn');
+    const fileMeta = document.getElementById('fileMeta');
+    const colSearch = document.getElementById('colSearch');
+    const themeToggle = document.getElementById('themeToggle');
+    let lastProfile = null;
+    let currentFilter = 'all';
+
+    themeToggle.addEventListener('click', () => {
+      const root = document.documentElement;
+      const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      root.dataset.theme = next;
+      themeToggle.textContent = next === 'dark' ? 'Light mode' : 'Dark mode';
+    });
+
+    function setLoading(isLoading) {
+      loadingBox.classList.toggle('hidden', !isLoading);
+      document.getElementById('analyzeTextBtn').disabled = isLoading;
+      document.getElementById('sampleCsvBtn').disabled = isLoading;
+      document.getElementById('sampleJsonBtn').disabled = isLoading;
+    }
+
+    function showError(msg) {
+      errorBox.textContent = msg + ' Check your CSV/JSON formatting and try again.';
+      errorBox.classList.remove('hidden');
+    }
+    function clearError() { errorBox.classList.add('hidden'); }
+
+    function setFileLabel(label) {
+      if (!label) { fileMeta.classList.add('hidden'); return; }
+      fileMeta.textContent = label;
+      fileMeta.classList.remove('hidden');
+    }
+
+    async function profileFile(file) {
+      clearError();
+      setLoading(true);
+      setFileLabel(`${file.name} (${(file.size / 1024).toFixed(1)} KB)`);
+      try {
+        const form = new FormData();
+        form.append('file', file);
+        const res = await fetch('/api/profile', { method: 'POST', body: form });
+        const data = await res.json();
+        if (!res.ok) return showError(data.error || 'Failed to profile file.');
+        renderProfile(data);
+      } catch (err) {
+        showError('Network error while uploading file.');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function profileText(content, filename = null, label = 'Pasted Input') {
+      clearError();
+      if (!content.trim()) return showError('Input is empty.');
+      setLoading(true);
+      setFileLabel(label);
+      try {
+        const res = await fetch('/api/profile/text', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content, filename })
+        });
+        const data = await res.json();
+        if (!res.ok) return showError(data.error || 'Failed to profile input.');
+        renderProfile(data);
+      } catch (err) {
+        showError('Network error while profiling input.');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function renderProfile(p) {
+      lastProfile = p;
+      emptyState.classList.add('hidden');
+      results.classList.remove('hidden');
+      exportJsonBtn.classList.remove('hidden');
+      exportMdBtn.classList.remove('hidden');
+
+      const scoreEl = document.getElementById('kpiScore');
+      const arcEl = document.getElementById('scoreArc');
+      const statusEl = document.getElementById('scoreStatus');
+      const color = p.quality_score >= 85 ? 'var(--good)' : p.quality_score >= 65 ? 'var(--warn)' : 'var(--bad)';
+      const label = p.quality_score >= 85 ? 'Healthy' : p.quality_score >= 65 ? 'Needs Cleanup' : 'Critical Issues';
+      const circumference = 213.6;
+      arcEl.style.stroke = color;
+      arcEl.style.strokeDashoffset = circumference - (circumference * p.quality_score) / 100;
+      scoreEl.textContent = p.quality_score;
+      scoreEl.style.color = color;
+      statusEl.textContent = label;
+      statusEl.style.color = color;
+
+      document.getElementById('kpiShape').textContent = `${p.row_count.toLocaleString()} x ${p.column_count}`;
+      document.getElementById('kpiComplete').textContent = `${p.overall_completeness_pct}%`;
+      document.getElementById('kpiDups').textContent = p.duplicate_rows.toLocaleString();
+      document.getElementById('kpiTime').textContent = `${p.elapsed_ms.toFixed(2)} ms`;
+
+      const warnList = document.getElementById('warningsList');
+      warnList.innerHTML = p.warnings.length
+        ? p.warnings.map(w => `<div class="warning-item ${w.severity}">[${w.severity.toUpperCase()}] ${escapeHtml(w.message)}</div>`).join('')
+        : '<div class="muted">No data quality issues detected.</div>';
+
+      const recsList = document.getElementById('recsList');
+      recsList.innerHTML = p.recommendations.length
+        ? p.recommendations.map(r => `<div class="rec-item">${escapeHtml(r)}</div>`).join('')
+        : '<div class="muted">Dataset is clean and ready for downstream modeling.</div>';
+
+      renderColumns();
+    }
+
+    function renderColumns() {
+      if (!lastProfile) return;
+      const q = colSearch.value.trim().toLowerCase();
+      const tbody = document.getElementById('columnsBody');
+      tbody.innerHTML = '';
+
+      const filtered = lastProfile.columns.filter(col => {
+        if (q && !col.name.toLowerCase().includes(q)) return false;
+        if (currentFilter === 'issues') {
+          return col.null_count > 0 || col.type_mismatch_count > 0 || col.outlier_count > 0;
+        }
+        if (currentFilter === 'numeric') {
+          return col.inferred_type === 'Integer' || col.inferred_type === 'Float';
+        }
+        return true;
+      });
+
+      for (const col of filtered) {
+        const tr = document.createElement('tr');
+        const completePct = Math.max(0, 100 - col.null_pct).toFixed(1);
+        const barColor = completePct >= 90 ? 'var(--good)' : completePct >= 70 ? 'var(--warn)' : 'var(--bad)';
+
+        const numStats = col.mean !== null
+          ? `min <strong>${col.min}</strong>, med <strong>${col.median}</strong><br/><span class="muted">mean ${col.mean} (sd ${col.std_dev}), max ${col.max}</span>`
+          : '<span class="muted">n/a</span>';
+
+        const flags = [];
+        if (col.type_mismatch_count > 0) flags.push(`<span style="color:var(--bad)">${col.type_mismatch_count} type mismatch</span>`);
+        if (col.outlier_count > 0) flags.push(`<span style="color:var(--warn)">${col.outlier_count} outlier(s)</span>`);
+
+        const topHtml = col.top_values.slice(0, 3).map(tv => {
+          const pct = col.non_null_count > 0 ? Math.round((tv.count / col.non_null_count) * 100) : 0;
+          return `<div class="top-val-row"><span class="top-val-name">${escapeHtml(tv.value)}</span><span>${tv.count} (${pct}%)</span></div>`;
+        }).join('');
+
+        const hintBadge = col.semantic_hint ? `<span class="hint-pill">${escapeHtml(col.semantic_hint)}</span>` : '';
+
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(col.name)}</strong></td>
+          <td><span class="type-pill">${col.inferred_type}</span>${hintBadge}</td>
+          <td>
+            ${completePct}% <span class="muted">(${col.null_count} null)</span>
+            <div class="bar-track"><div class="bar-fill" style="width:${completePct}%;background:${barColor};"></div></div>
+          </td>
+          <td>${col.unique_count} <span class="muted">(${col.cardinality_pct}%)</span></td>
+          <td>${numStats}</td>
+          <td>${flags.length ? flags.join(', ') + '<br/>' : ''}${topHtml || '<span class="muted">n/a</span>'}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="muted" style="text-align:center;padding:20px;">No columns match the current filter. Clear the search box or switch to All.</td></tr>';
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    document.querySelectorAll('[data-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-filter]').forEach(b => b.classList.remove('active-filter'));
+        btn.classList.add('active-filter');
+        currentFilter = btn.dataset.filter;
+        renderColumns();
+      });
+    });
+    colSearch.addEventListener('input', renderColumns);
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+    fileInput.addEventListener('change', e => { if (e.target.files[0]) profileFile(e.target.files[0]); });
+    dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      if (e.dataTransfer.files[0]) profileFile(e.dataTransfer.files[0]);
+    });
+
+    document.getElementById('analyzeTextBtn').addEventListener('click', () => profileText(rawInput.value));
+    document.getElementById('sampleCsvBtn').addEventListener('click', async () => {
+      const text = await (await fetch('/api/sample/csv')).text();
+      rawInput.value = text;
+      profileText(text, 'sample.csv', 'Sample: Messy SaaS CSV');
+    });
+    document.getElementById('sampleJsonBtn').addEventListener('click', async () => {
+      const text = await (await fetch('/api/sample/json')).text();
+      rawInput.value = text;
+      profileText(text, 'sample.json', 'Sample: Messy JSON Events');
+    });
+
+    exportJsonBtn.addEventListener('click', () => {
+      if (!lastProfile) return;
+      const blob = new Blob([JSON.stringify(lastProfile, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'data-quality-report.json';
+      a.click();
+    });
+
+    exportMdBtn.addEventListener('click', async () => {
+      if (!lastProfile) return;
+      const lines = [
+        `# Data Quality Report (${lastProfile.format.toUpperCase()})`,
+        `- **Quality Score:** ${lastProfile.quality_score}/100`,
+        `- **Shape:** ${lastProfile.row_count} rows x ${lastProfile.column_count} columns`,
+        `- **Completeness:** ${lastProfile.overall_completeness_pct}%`,
+        `- **Duplicates:** ${lastProfile.duplicate_rows}`,
+        ``,
+        `## Warnings`,
+        ...lastProfile.warnings.map(w => `- [${w.severity.toUpperCase()}] ${w.message}`),
+        ``,
+        `## Recommended Cleaning Actions`,
+        ...lastProfile.recommendations.map(r => `- ${r}`),
+      ];
+      await navigator.clipboard.writeText(lines.join('\n'));
+      exportMdBtn.textContent = 'Copied!';
+      setTimeout(() => (exportMdBtn.textContent = 'Copy Markdown'), 1500);
+    });
+  </script>
+</body>
+</html>
